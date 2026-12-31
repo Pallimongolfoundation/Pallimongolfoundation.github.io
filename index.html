@@ -3302,7 +3302,7 @@ async function send(){
  for(const m of db.complaints||[])if(!m.sent){m.sent=1;bad(await sb.from('aid_requests').insert({type:'বার্তা',name:m.name,phone:m.phone,details:JSON.stringify(m)}))}
 }
 saveDB=async action=>{
- if(!currentAdmin){await send();const s=currentMemberSession;if(uid&&s){const m=db[s.source][s.index];bad(await sb.from('profiles').update({name:m.name,phone:m.phone,extra:strip(m)}).eq('id',uid))}return}
+ if(!currentAdmin){await send();const s=currentMemberSession;if(uid&&s){const m=db[s.source][s.index];bad(await sb.from('profiles').update({name:m.name,phone:m.phone,extra:(({uid:_1,id:_2,name:_3,phone:_4,status:_5,assignedRole:_6,password:_7,pass:_8,...x})=>x)(m)}).eq('id',uid))}return}
  if(!loaded){showToast('ডাটা লোড হয়নি, পাতা রিফ্রেশ করুন','error');return}
  if(action)db.auditLogs.unshift({time:new Date().toLocaleString('bn-BD'),user:currentAdmin.name,action});
  db.auditLogs.length=Math.min(db.auditLogs.length,150);
@@ -3333,7 +3333,7 @@ performAdminLogin=async e=>{e.preventDefault();const email=$('login-email').valu
 changeOwnAdminPassword=e=>{e.preventDefault();showToast('পাসওয়ার্ড Supabase → Authentication থেকে বদলান','error')};
 submitSubAdminRequest=e=>{e.preventDefault();showToast('সহকারী অ্যাডমিন সুবিধা আপাতত বন্ধ','error')};
 submitMemberApplication=async e=>{e.preventDefault();
- const extra={};['address','dob','edu','guardian','prof','reason','type'].forEach(k=>extra[k]=$('reg-'+k)?.value);
+ const extra={email:$('reg-email').value.trim(),blood:$('reg-blood')?.value};['address','dob','edu','guardian','prof','reason','type'].forEach(k=>extra[k]=$('reg-'+k)?.value);
  const email=$('reg-email').value.trim(),password=$('reg-pass').value;
  const r=await sb.auth.signUp({email,password,options:{data:{...extra,name:$('reg-name').value.trim(),phone:$('reg-phone').value.trim()}}});
  if(r.error)return showToast('নিবন্ধন হয়নি: '+r.error.message,'error');
@@ -3341,9 +3341,44 @@ submitMemberApplication=async e=>{e.preventDefault();
  await sb.auth.signOut();await memberIn(email,password)};
 const out=async f=>{await sb.auth.signOut();uid=null;clear();await pull();f()};
 const la=logoutAdmin,lm=logoutMember;logoutAdmin=()=>out(la);logoutMember=()=>out(lm);
-const fields=()=>{const p=$('reg-pass');if(p){p.minLength=6;p.placeholder='কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড';if(!$('reg-email'))p.insertAdjacentHTML('beforebegin','<input id="reg-email" type="email" required placeholder="আপনার ইমেইল (লগইনে লাগবে)" class="w-full px-3 py-2 mb-2 rounded-xl border bg-transparent">')}
+const fields=()=>{const p=$('reg-pass');if(p){p.minLength=6;p.placeholder='কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড';if(!$('reg-email'))p.insertAdjacentHTML('beforebegin','<input id="reg-blood" placeholder="রক্তের গ্রুপ" class="w-full px-3 py-2 mb-2 rounded-xl border bg-transparent"><input id="reg-email" type="email" required placeholder="আপনার ইমেইল (লগইনে লাগবে)" class="w-full px-3 py-2 mb-2 rounded-xl border bg-transparent">')}
  const l=$('mem-login-id');if(l&&l.placeholder!=='আপনার ইমেইল'){l.type='email';l.placeholder='আপনার ইমেইল'}};
 new MutationObserver(fields).observe(document.body,{childList:true,subtree:true});fields();
+const q=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const card='rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4',bt='px-4 py-2 rounded-xl bg-teal-700 text-white text-sm font-semibold',fi='w-full px-3 py-2 rounded-xl border bg-white dark:bg-slate-900';
+const pic=s=>String(s||'').startsWith('data:image/')?`<img src="${q(s)}" class="w-14 h-16 object-cover rounded-lg">`:'<div class="w-14 h-16 rounded-lg bg-slate-200"></div>';
+let dir=[];const loadDir=async()=>{const r=await sb.rpc('member_public');dir=r.data||[];return !r.error};
+const page=(title,html)=>{$('public-content').innerHTML=`<div class="max-w-4xl mx-auto p-4 space-y-4"><h1 class="text-2xl font-bold">${title}</h1>${html}</div>`;window.scrollTo(0,0)};
+const bars=(t,rows)=>`<div class="${card}"><h2 class="font-bold mb-2">${t}</h2>${rows.map(([n,v,max])=>`<div class="text-sm mb-2">${q(n)}: <b>${toBn(v)}</b><div class="h-3 rounded bg-slate-100"><div class="h-3 rounded bg-teal-600" style="width:${Math.min(100,v/max*100)}%"></div></div></div>`).join('')||'এখনো তথ্য নেই।'}</div>`;
+window.pmStats=async()=>{await loadDir();const by={};dir.forEach(m=>by[m.role]=(by[m.role]||0)+1);
+page('পরিসংখ্যান ড্যাশবোর্ড',`<div class="${card} text-xl">মোট সদস্য: <b>${toBn(dir.length)} জন</b></div>`+bars('সদস্যের ধরন',Object.entries(by).map(([n,v])=>[n,v,dir.length]))+bars('প্রকল্পের অগ্রগতি (%)',(db.projects||[]).map(p=>[p.title_bn||p.title,+p.progress||0,100])))};
+window.pmDir=async()=>{await loadDir();page('সদস্য তালিকা',`<input class="${fi}" placeholder="নাম, আইডি বা পদবি খুঁজুন" oninput="for(const c of document.querySelectorAll('.pm-m'))c.hidden=!c.textContent.toLowerCase().includes(this.value.toLowerCase())">${dir.map(m=>`<div class="pm-m ${card} flex gap-3">${pic(m.photo)}<div><b>${q(m.name)}</b><br><span class="text-sm">${q(m.id)} • ${q(m.role)}</span></div></div>`).join('')}<p class="text-sm"></p>`)};
+const topic=(title,re,extra)=>{const m=x=>re.test([x.title_bn,x.title,x.category,x.desc_bn,x.description,x.desc].join(' '));
+const items=['projects','activityLogs','notices','gallery','events','publications'].flatMap(k=>(db[k]||[]).filter(m));
+page(title,extra+(items.map(x=>{const i=x.img||x.image||x.url||'';return`<div class="${card}">${/^(data:image|https:)/.test(i)?`<img src="${q(i)}" class="w-full rounded-xl mb-2">`:''}<b>${q(x.title_bn||x.title)}</b><p class="text-sm">${q(x.desc_bn||x.description||x.desc||x.details||'')}</p>${x.progress?`<p class="text-sm">অগ্রগতি: ${toBn(x.progress)}%</p>`:''}</div>`}).join('')||'<p>এখনো কিছু যোগ করা হয়নি।</p>'))};
+const eduPage=()=>topic('শিক্ষা প্রকল্প',/শিক্ষ|বৃত্তি|পাঠ|বই|educat/i,`<p>দরিদ্র ও মেধাবী শিক্ষার্থীদের বৃত্তি ও পাঠদান।</p><button class="${bt}" onclick="pmApply(6)">ভর্তির আবেদন</button>${(db.teachers||[]).map(t=>`<div class="${card}">শিক্ষক: ${q(t.name_bn||t.name)}</div>`).join('')}`);
+const helpPage=()=>topic('মানবকল্যাণ',/মানব|সেবা|চিকিৎসা|রক্ত|কল্যাণ|শীত|ত্রাণ|সচেতন|স্বেচ্ছা/,`<p>মানবিক সহায়তা, রক্তদান, চিকিৎসা ও সামাজিক সচেতনতা।</p><button class="${bt}" onclick="pmApply(0)">সহায়তার আবেদন</button>`);
+const T=[['মানবিক সহায়তা','সমস্যার ধরন'],['আর্থিক সহযোগিতা','প্রয়োজনীয় টাকার পরিমাণ'],['বই ও পাঠাগার','বইয়ের নাম'],['রক্তদান','রক্তের গ্রুপ, শেষ রক্তদানের তারিখ'],['রক্তের প্রয়োজন','রক্তের গ্রুপ, হাসপাতাল, কবে লাগবে'],['সদস্য/দায়িত্বশীল','কোন দায়িত্বে আগ্রহী'],['শিক্ষা প্রকল্পে ভর্তি','শিক্ষার্থীর বয়স, শ্রেণি, অভিভাবক'],['স্বেচ্ছাসেবী','কোন কাজে, কখন সময় দিতে পারবেন'],['অনুষ্ঠান, যাত্রা ও সাংস্কৃতিক','অনুষ্ঠানের নাম, কীভাবে অংশ নেবেন'],['অন্যান্য','বিষয়']];
+window.pmPortal=()=>page('আবেদন বিভাগ',T.map((t,i)=>`<button class="${card} w-full text-left font-semibold" onclick="pmApply(${i})">${t[0]} আবেদন</button>`).join(''));
+window.pmApply=i=>page(T[i][0]+' আবেদন',`<form class="space-y-3" onsubmit="pmSend(event,${i})"><input name="n" required placeholder="নাম" class="${fi}"><input name="p" type="tel" required placeholder="মোবাইল" class="${fi}"><input name="a" required placeholder="ঠিকানা" class="${fi}"><input name="x" required placeholder="${T[i][1]}" class="${fi}"><textarea name="d" placeholder="বিস্তারিত" class="${fi}"></textarea><button class="${bt}">জমা দিন</button></form>`);
+window.pmSend=async(e,i)=>{e.preventDefault();const f=e.target;f.querySelector('button').disabled=true;
+const r=await sb.from('aid_requests').insert({type:T[i][0],name:f.n.value,phone:f.p.value,address:f.a.value,details:T[i][1]+': '+f.x.value+'\n'+f.d.value});
+if(r.error){f.querySelector('button').disabled=false;return showToast('জমা হয়নি','error')}showToast('আবেদন জমা হয়েছে');pmPortal()};
+$('public-content').addEventListener('click',e=>{const c=e.target.closest('div[class*="rounded"],a,button'),h=c?.querySelector('h3')?.textContent||'',s=c?.textContent||'';
+const go=/শিক্ষা প্রকল্প ও স্টুডেন্ট/.test(h)?eduPage:/মানবসেবা ও জনকল্যাণ/.test(h)?helpPage:/সদস্য ড্যাশবোর্ড ও প্রোফাইল/.test(h)?pmDir:/দায়িত্বশীল অ্যাক্সেস/.test(h)?pmPortal:s.length<60&&/অনুমোদিত সদস্য|চলমান প্রকল্প/.test(s)?pmStats:null;
+if(go){e.stopPropagation();e.preventDefault();go()}},true);
+const count=async()=>{if(!await loadDir())return;for(const el of $('public-content').querySelectorAll('p,span,div'))if(!el.children.length&&el.textContent.trim()==='অনুমোদিত সদস্য'&&el.nextElementSibling)el.nextElementSibling.textContent=toBn(dir.length)+' জন'};
+const rp=renderPublicPage;renderPublicPage=r=>{rp(r);count()};setTimeout(count,2500);
+const shrink=async f=>{const i=await createImageBitmap(f),c=document.createElement('canvas');c.width=300;c.height=372;const k=Math.max(300/i.width,372/i.height);c.getContext('2d').drawImage(i,(300-i.width*k)/2,(372-i.height*k)/2,i.width*k,i.height*k);return c.toDataURL('image/jpeg',.7)};
+window.pmPhoto=async el=>{const m=db.members.find(x=>x.uid===uid);if(!m||!el.files[0])return;m.photo=await shrink(el.files[0]);await saveDB();showToast('ছবি সংরক্ষিত হয়েছে')};
+window.pmForm=u=>{if(!currentAdmin)return;const m=db.members.find(x=>x.uid===u);if(!m)return;
+const at=(v,x,y,w)=>`<span style="position:absolute;left:${x/7.44}%;top:${y/10.53}%;width:${w/7.44}%;font-size:1.6cqw;line-height:1.3;color:#000">${q(v)}</span>`;
+const d=document.createElement('div');d.id='pm-print';
+d.innerHTML=`<style>#pm-print{position:fixed;inset:0;z-index:999;overflow:auto;background:#fff}.pm-p{position:relative;container-type:inline-size;max-width:794px;margin:auto}.pm-p>img{width:100%;display:block}@media print{@page{size:A4;margin:0}body>*:not(#pm-print){display:none!important}#pm-print{position:static;overflow:visible}.pm-b{display:none}.pm-p{max-width:none;break-after:page}}</style><div class="pm-b" style="position:sticky;top:0;z-index:2;display:flex;gap:8px;padding:8px;background:#fff"><button class="${bt}" onclick="window.print()">PDF ডাউনলোড</button><button class="${bt}" onclick="document.getElementById('pm-print').remove()">বন্ধ</button></div>
+<div class="pm-p"><img src="form-1.jpg">${m.photo?`<img src="${q(m.photo)}" style="position:absolute;left:80.2%;top:4.2%;width:11%;height:9.6%;object-fit:cover">`:''}${at(m.id,114,120,150)}${at(m.name,102,185,500)}${at(m.guardian,174,211,440)}${at(m.dob,114,237,160)}${at(m.blood,592,237,90)}${at(m.phone,129,262,230)}${at(m.email,424,262,260)}${at(m.address,130,287,550)}${at(m.edu,127,368,300)}${at(m.prof,443,394,230)}${at(m.reason,60,855,300)}</div><div class="pm-p"><img src="form-2.jpg"></div>`;document.body.appendChild(d)};
+const md=renderMemberDashboard;renderMemberDashboard=()=>{md();if(uid)$('member-dashboard-content').insertAdjacentHTML('afterbegin',`<div class="${card} mb-4 space-y-2"><label class="block text-sm">পাসপোর্ট সাইজ ছবি দিন<input type="file" accept="image/*" onchange="pmPhoto(this)" class="${fi}"></label></div>`)};
+window.pmRole=async(id,role)=>{const r=await sb.from('member_roles').upsert({id,role});showToast(r.error?'হয়নি':'পদবি সংরক্ষিত',r.error?'error':'success')};
+const ib=showInbox;showInbox=()=>{ib();$('admin-content').insertAdjacentHTML('afterbegin',`<div class="${card} mb-4"><h3 class="font-bold">সদস্য ফরম ও পদবি</h3>${db.members.map(m=>`<div class="flex gap-2 items-center py-1">${pic(m.photo)}<span class="flex-1 text-sm">${q(m.name)}<br>${q(m.id)}</span><input placeholder="পদবি" class="w-24 border rounded px-2 bg-transparent" onchange="pmRole('${m.uid}',this.value)"><button class="${bt}" onclick="pmForm('${m.uid}')">PDF</button></div>`).join('')}</div>`)};
 })();
 </script>
 </body>
